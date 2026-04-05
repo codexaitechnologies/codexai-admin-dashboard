@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, useNavigate, Link, useLocation } from "react-router";
 import { 
   LayoutDashboard, 
@@ -10,15 +10,21 @@ import {
   LogOut,
   Code2,
   Menu,
-  X
+  X,
+  FileText,
+  Ticket
 } from "lucide-react";
 import { Button } from "./ui/button";
-import { useState } from "react";
+import { isAuthenticated, logout, getUserData, isTokenExpired } from "../../lib/api/auth";
+import { logger } from "../../lib/utils/logger";
+import type { StoredUserData } from "../../lib/api/types";
 
 const navItems = [
   { path: "/", label: "Overview", icon: LayoutDashboard },
   { path: "/students", label: "Students", icon: Users },
   { path: "/courses", label: "Courses", icon: BookOpen },
+  { path: "/brochures", label: "Brochures", icon: FileText },
+  { path: "/coupons", label: "Coupons", icon: Ticket },
   { path: "/curriculum", label: "Curriculum", icon: List },
   { path: "/payments", label: "Payments", icon: CreditCard },
   { path: "/revenue", label: "Revenue", icon: TrendingUp },
@@ -28,18 +34,39 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [userData, setUserData] = useState<StoredUserData | null>(null);
 
   useEffect(() => {
-    const isAuthenticated = localStorage.getItem("codexai_auth");
-    if (!isAuthenticated) {
+    // Check if user is authenticated
+    if (!isAuthenticated()) {
+      logger.warn("User not authenticated, redirecting to login");
       navigate("/login");
+      return;
+    }
+
+    // Check if token is expired
+    if (isTokenExpired()) {
+      logger.warn("Token expired, logging out");
+      logout();
+      navigate("/login");
+      return;
+    }
+
+    // Get and set user data
+    const user = getUserData();
+    if (user) {
+      setUserData(user);
+      logger.info("User data loaded:", user.email);
     }
   }, [navigate]);
 
   const handleLogout = () => {
-    localStorage.removeItem("codexai_auth");
+    logger.info("User logging out");
+    logout();
     navigate("/login");
   };
+
+  const userInitial = userData?.name?.charAt(0).toUpperCase() || "A";
 
   return (
     <div className="min-h-screen bg-gray-950">
@@ -120,11 +147,11 @@ export function DashboardLayout() {
             </button>
             <div className="flex items-center gap-4 ml-auto">
               <div className="text-right">
-                <p className="text-sm text-white">Admin User</p>
-                <p className="text-xs text-gray-400">admin@codexai.co.in</p>
+                <p className="text-sm text-white">{userData?.name || "Loading..."}</p>
+                <p className="text-xs text-gray-400">{userData?.email || ""}</p>
               </div>
               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold">
-                A
+                {userInitial}
               </div>
             </div>
           </div>
