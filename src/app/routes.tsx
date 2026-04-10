@@ -12,6 +12,8 @@ import { Curriculum } from "./pages/Curriculum";
 import { Payments } from "./pages/Payments";
 import { Revenue } from "./pages/Revenue";
 import { Brochures } from "./pages/Brochures";
+import { LegalDocuments } from "./pages/LegalDocuments";
+import { SupportQueries } from "./pages/SupportQueries";
 import { Coupons } from "./pages/Coupons";
 
 export const router = createBrowserRouter([
@@ -37,6 +39,8 @@ export const router = createBrowserRouter([
       { path: "courses/:courseId", Component: CourseDetail },
       { path: "courses/:courseId/edit", Component: EditCourse },
       { path: "brochures", Component: Brochures },
+      { path: "legal-documents", Component: LegalDocuments },
+      { path: "support-queries", Component: SupportQueries },
       { path: "coupons", Component: Coupons },
       { path: "curriculum", Component: Curriculum },
       { path: "payments", Component: Payments },

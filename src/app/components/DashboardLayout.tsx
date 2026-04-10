@@ -12,7 +12,9 @@ import {
   Menu,
   X,
   FileText,
-  Ticket
+  Ticket,
+  ScrollText,
+  LifeBuoy
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { isAuthenticated, logout, getUserData, isTokenExpired } from "../../lib/api/auth";
@@ -24,6 +26,8 @@ const navItems = [
   { path: "/students", label: "Students", icon: Users },
   { path: "/courses", label: "Courses", icon: BookOpen },
   { path: "/brochures", label: "Brochures", icon: FileText },
+  { path: "/legal-documents", label: "Legal Documents", icon: ScrollText },
+  { path: "/support-queries", label: "Support Queries", icon: LifeBuoy },
   { path: "/coupons", label: "Coupons", icon: Ticket },
   { path: "/curriculum", label: "Curriculum", icon: List },
   { path: "/payments", label: "Payments", icon: CreditCard },

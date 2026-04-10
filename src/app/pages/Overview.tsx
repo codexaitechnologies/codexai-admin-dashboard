@@ -47,12 +47,20 @@ export function Overview() {
   
   const [statsCards, setStatsCards] = useState<StatCard[]>([
     {
-      title: "Total Students",
+      title: "Total Enquiries",
       value: "0",
       change: "0",
       trend: "up",
       icon: Users,
       color: "from-blue-500 to-blue-600",
+    },
+    {
+      title: "Registered Users",
+      value: "0",
+      change: "0",
+      trend: "up",
+      icon: Users,
+      color: "from-cyan-500 to-cyan-600",
     },
     {
       title: "Active Courses",
@@ -109,7 +117,8 @@ export function Overview() {
         setAppCourses(courses);
 
         // Calculate metrics
-        const totalStudents = users.length;
+        const totalEnquiries = users.filter(u => u.courseId && u.courseId.trim() !== "").length;
+        const registeredUsers = users.filter(u => !u.courseId || u.courseId.trim() === "").length;
         const activeCourses = courses.length;
         
         // Calculate revenue from captured payments
@@ -169,28 +178,34 @@ export function Overview() {
         setStatsCards(prev => [
           {
             ...prev[0],
-            value: totalStudents.toLocaleString(),
-            change: `${totalStudents} total`,
+            value: totalEnquiries.toLocaleString(),
+            change: `${totalEnquiries} enquiries`,
           },
           {
             ...prev[1],
+            value: registeredUsers.toLocaleString(),
+            change: `${registeredUsers} registered`,
+          },
+          {
+            ...prev[2],
             value: activeCourses.toLocaleString(),
             change: `${activeCourses} active`,
           },
           {
-            ...prev[2],
+            ...prev[3],
             value: `₹${(totalRevenue / 100000).toFixed(1)}L`,
             change: `₹${totalRevenue.toLocaleString()}`,
           },
           {
-            ...prev[3],
+            ...prev[4],
             value: `₹${(pendingPayments / 1000).toFixed(1)}K`,
             change: `₹${pendingPayments.toLocaleString()}`,
           },
         ]);
 
         logger.info("Dashboard data loaded successfully", {
-          users: totalStudents,
+          enquiries: totalEnquiries,
+          registeredUsers: registeredUsers,
           courses: activeCourses,
           revenue: totalRevenue,
           pending: pendingPayments,
@@ -236,7 +251,7 @@ export function Overview() {
 
       {/* Stats Cards */}
       {!loading && (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         {statsCards.map((stat) => {
           const Icon = stat.icon;
           const TrendIcon = stat.trend === "up" ? ArrowUpRight : ArrowDownRight;

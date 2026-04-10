@@ -8,7 +8,6 @@ import {
   Plus, 
   Mail, 
   Phone, 
-  MapPin, 
   Calendar,
   Eye,
   Edit,
@@ -17,6 +16,7 @@ import {
   AlertCircle,
   Loader
 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -38,8 +38,10 @@ import {
 } from "../components/ui/alert-dialog";
 import { Label } from "../components/ui/label";
 import { getUsers, deleteUser } from "../../lib/api/users";
+import { getBrochureEnquiries } from "../../lib/api/enquiries";
 import { logger } from "../../lib/utils/logger";
 import type { User } from "../../lib/api/types.users";
+import type { BrochureEnquiry } from "../../lib/api/types.enquiries";
 import { useAppState } from "../../lib/context/AppContext";
 
 export function Students() {
@@ -48,7 +50,8 @@ export function Students() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [students, setStudents] = useState<User[]>(appUsers || []);
-  const [loading, setLoading] = useState(appUsers ? false : true);
+  const [brochureEnquiries, setBrochureEnquiries] = useState<BrochureEnquiry[]>([]);
+  const [loading, setLoading] = useState(!appUsers);
   const [error, setError] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; userId: string | null }>({
     open: false,
@@ -56,59 +59,103 @@ export function Students() {
   });
   const [deleting, setDeleting] = useState(false);
 
-  // Load users from app state or fetch from API
+  // Load users from app state or fetch from API; always fetch brochure enquiries
   useEffect(() => {
-    const loadUsers = async () => {
+    const load = async () => {
+      setError("");
+      const needUserFetch = !appUsers;
+
+      if (needUserFetch) {
+        setLoading(true);
+      }
+
+      const enquiriesPromise = getBrochureEnquiries({ limit: 20 }).catch((err) => {
+        const msg =
+          err && typeof err === "object" && "message" in err
+            ? String((err as { message: string }).message)
+            : "Failed to fetch enquiries";
+        logger.error("Failed to fetch brochure enquiries:", msg);
+        setError((prev) => (prev ? `${prev}; ${msg}` : msg));
+        return null;
+      });
+
       try {
-        // If users already in appState, use them
         if (appUsers) {
           logger.info("Loading users from app state", { count: appUsers.length });
           setStudents(appUsers);
-          setLoading(false);
-          return;
+        } else {
+          logger.info("Fetching users from API...");
+          const response = await getUsers({ limit: 10 });
+          setStudents(response.users);
+          setAppUsers(response.users);
+          logger.info("Users loaded successfully from API", {
+            count: response.count,
+            total: response.total,
+          });
         }
 
-        // Otherwise fetch from API
-        setLoading(true);
-        setError("");
-        logger.info("Fetching users from API...");
-
-        const response = await getUsers({ limit: 10 });
-        setStudents(response.users);
-        setAppUsers(response.users);
-        
-        logger.info("Users loaded successfully from API", { count: response.count, total: response.total });
+        const enquiriesRes = await enquiriesPromise;
+        if (enquiriesRes) {
+          setBrochureEnquiries(enquiriesRes.enquiries);
+          logger.info("Brochure enquiries loaded", {
+            count: enquiriesRes.count,
+            total: enquiriesRes.total,
+          });
+        } else {
+          setBrochureEnquiries([]);
+        }
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Failed to fetch users";
-        setError(errorMessage);
+        setError((prev) => (prev ? `${prev}; ${errorMessage}` : errorMessage));
         logger.error("Failed to fetch users:", errorMessage);
       } finally {
         setLoading(false);
       }
     };
 
-    loadUsers();
+    load();
   }, [appUsers, setAppUsers]);
 
-  // Refresh users by fetching from API
+  // Refresh users and brochure enquiries from API
   const handleRefreshUsers = async () => {
-    try {
-      setLoading(true);
-      setError("");
-      logger.info("Refreshing users from API...");
+    setLoading(true);
+    setError("");
+    logger.info("Refreshing students and enquiries from API...");
 
-      const response = await getUsers({ limit: 10 });
-      setStudents(response.users);
-      setAppUsers(response.users);
-      
-      logger.info("Users refreshed successfully", { count: response.count });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to refresh users";
-      setError(errorMessage);
-      logger.error("Failed to refresh users:", errorMessage);
-    } finally {
-      setLoading(false);
+    const [usersResult, enquiriesResult] = await Promise.allSettled([
+      getUsers({ limit: 10 }),
+      getBrochureEnquiries({ limit: 20 }),
+    ]);
+
+    if (usersResult.status === "fulfilled") {
+      setStudents(usersResult.value.users);
+      setAppUsers(usersResult.value.users);
+      logger.info("Users refreshed successfully", { count: usersResult.value.count });
+    } else {
+      const msg =
+        usersResult.reason instanceof Error
+          ? usersResult.reason.message
+          : "Failed to refresh users";
+      setError((prev) => (prev ? `${prev}; ${msg}` : msg));
+      logger.error("Failed to refresh users:", msg);
     }
+
+    if (enquiriesResult.status === "fulfilled") {
+      setBrochureEnquiries(enquiriesResult.value.enquiries);
+      logger.info("Enquiries refreshed successfully", {
+        count: enquiriesResult.value.count,
+      });
+    } else {
+      const msg =
+        enquiriesResult.reason && typeof enquiriesResult.reason === "object" && "message" in enquiriesResult.reason
+          ? String((enquiriesResult.reason as { message: string }).message)
+          : "Failed to refresh enquiries";
+      setError((prev) => (prev ? `${prev}; ${msg}` : msg));
+      logger.error("Failed to refresh enquiries:", msg);
+      setBrochureEnquiries([]);
+    }
+
+    setLoading(false);
   };
 
   // Delete user
@@ -136,9 +183,157 @@ export function Students() {
     }
   };
 
-  const filteredStudents = students.filter(student =>
-    (student.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) || false) ||
-    student.email.toLowerCase().includes(searchQuery.toLowerCase())
+  const q = searchQuery.toLowerCase().trim();
+  const filteredStudents = students.filter(
+    (student) =>
+      !q ||
+      (student.fullName?.toLowerCase().includes(q) ?? false) ||
+      student.email.toLowerCase().includes(q)
+  );
+
+  const filteredEnquiries = brochureEnquiries.filter((enquiry) => {
+    if (!q) return true;
+    return (
+      enquiry.fullName.toLowerCase().includes(q) ||
+      enquiry.email.toLowerCase().includes(q) ||
+      enquiry.phoneNumber.toLowerCase().includes(q) ||
+      enquiry.course.toLowerCase().includes(q)
+    );
+  });
+
+  const registeredUsers = filteredStudents;
+
+  const statusBadgeClass = (status: string) => {
+    const s = status.toLowerCase();
+    if (s === "pending")
+      return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20";
+    if (s === "brochure-sent")
+      return "bg-blue-500/10 text-blue-400 border-blue-500/20";
+    if (s === "contacted")
+      return "bg-green-500/10 text-green-500 border-green-500/20";
+    return "bg-gray-500/10 text-gray-400 border-gray-500/20";
+  };
+
+  const EnquiryCard = ({ enquiry }: { enquiry: BrochureEnquiry }) => (
+    <Card className="bg-gray-900 border-gray-800 hover:border-blue-500/50 transition-colors">
+      <CardHeader>
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white font-semibold text-lg">
+              {enquiry.fullName?.charAt(0) || enquiry.email.charAt(0)}
+            </div>
+            <div>
+              <CardTitle className="text-white text-lg">{enquiry.fullName}</CardTitle>
+              <CardDescription className="text-gray-400 text-sm">
+                {new Date(enquiry.createdAt).toLocaleString()}
+              </CardDescription>
+            </div>
+          </div>
+          <Badge variant="outline" className={`border ${statusBadgeClass(enquiry.status)}`}>
+            {enquiry.status}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <Mail className="w-4 h-4 shrink-0" />
+          <span className="truncate">{enquiry.email}</span>
+        </div>
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <Phone className="w-4 h-4 shrink-0" />
+          <span>{enquiry.phoneNumber}</span>
+        </div>
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <Calendar className="w-4 h-4 shrink-0" />
+          <span>Updated {new Date(enquiry.updatedAt).toLocaleString()}</span>
+        </div>
+        <div className="pt-3 border-t border-gray-800">
+          <p className="text-xs text-gray-500 mb-2">Course</p>
+          <Badge variant="outline" className="text-xs bg-blue-500/10 text-blue-400 border-blue-500/20">
+            {enquiry.course}
+          </Badge>
+        </div>
+        <p className="text-xs text-gray-500 font-mono">{enquiry.enquiryId}</p>
+      </CardContent>
+    </Card>
+  );
+
+  const StudentCard = ({ student }: { student: User }) => (
+    <Card className="bg-gray-900 border-gray-800 hover:border-blue-500/50 transition-colors">
+      <CardHeader>
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-lg">
+              {student.fullName?.charAt(0) || student.email.charAt(0)}
+            </div>
+            <div>
+              <CardTitle className="text-white text-lg">{student.fullName || "N/A"}</CardTitle>
+              <CardDescription className="text-gray-400 text-sm">
+                {new Date(student.createdAt).toLocaleDateString()}
+              </CardDescription>
+            </div>
+          </div>
+          <Badge 
+            variant="default"
+            className={student.emailVerified 
+              ? "bg-green-500/10 text-green-500 border-green-500/20" 
+              : "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
+            }
+          >
+            {student.emailVerified ? "Verified" : "Pending"}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <Mail className="w-4 h-4" />
+          <span className="truncate">{student.email}</span>
+        </div>
+        {student.phoneNumber && (
+          <div className="flex items-center gap-2 text-sm text-gray-400">
+            <Phone className="w-4 h-4" />
+            <span>{student.phoneNumber}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <Calendar className="w-4 h-4" />
+          <span>{new Date(student.createdAt).toLocaleDateString()}</span>
+        </div>
+        {student.course && (
+          <div className="pt-3 border-t border-gray-800">
+            <p className="text-xs text-gray-500 mb-2">Enrolled Course</p>
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline" className="text-xs bg-blue-500/10 text-blue-400 border-blue-500/20">
+                {student.course}
+              </Badge>
+            </div>
+          </div>
+        )}
+        <div className="pt-3 border-t border-gray-800 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500">Status</p>
+            <p className="text-lg font-semibold text-blue-400">Member</p>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" disabled className="text-gray-600 cursor-not-allowed">
+              <Eye className="w-4 h-4" />
+            </Button>
+            <Button size="sm" variant="ghost" disabled className="text-gray-600 cursor-not-allowed">
+              <Edit className="w-4 h-4" />
+            </Button>
+            <Button 
+              size="sm" 
+              variant="ghost" 
+              onClick={() => setDeleteConfirm({ open: true, userId: student.userId })}
+              disabled={deleting}
+              className="text-gray-400 hover:text-red-400"
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 
   return (
@@ -232,103 +427,78 @@ export function Students() {
       {loading && (
         <div className="flex items-center justify-center py-12">
           <Loader className="w-8 h-8 text-blue-500 animate-spin mr-3" />
-          <span className="text-gray-400">Loading students...</span>
+          <span className="text-gray-400">Loading students and enquiries...</span>
         </div>
       )}
 
       {/* Empty State */}
-      {!loading && filteredStudents.length === 0 && (
+      {!loading &&
+        filteredStudents.length === 0 &&
+        filteredEnquiries.length === 0 && (
         <Card className="bg-gray-900 border-gray-800">
           <CardContent className="py-12 text-center">
             <AlertCircle className="w-12 h-12 text-gray-600 mx-auto mb-4" />
             <p className="text-gray-400">
-              {searchQuery ? "No students found matching your search" : "No students available"}
+              {searchQuery
+                ? "No students or enquiries match your search"
+                : "No students or brochure enquiries yet"}
             </p>
           </CardContent>
         </Card>
       )}
 
-      {/* Students Grid */}
-      {!loading && filteredStudents.length > 0 && (
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-        {filteredStudents.map((student) => (
-          <Card key={student.userId} className="bg-gray-900 border-gray-800 hover:border-blue-500/50 transition-colors">
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-lg">
-                    {student.fullName?.charAt(0) || student.email.charAt(0)}
-                  </div>
-                  <div>
-                    <CardTitle className="text-white text-lg">{student.fullName || "N/A"}</CardTitle>
-                    <CardDescription className="text-gray-400 text-sm">
-                      {new Date(student.createdAt).toLocaleDateString()}
-                    </CardDescription>
-                  </div>
-                </div>
-                <Badge 
-                  variant="default"
-                  className={student.emailVerified 
-                    ? "bg-green-500/10 text-green-500 border-green-500/20" 
-                    : "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
-                  }
-                >
-                  {student.emailVerified ? "Verified" : "Pending"}
-                </Badge>
+      {/* Students Tabs - Enquiries (brochure API) and Registered Users */}
+      {!loading &&
+        (students.length > 0 || brochureEnquiries.length > 0 || searchQuery) &&
+        !(filteredStudents.length === 0 && filteredEnquiries.length === 0) && (
+        <Tabs defaultValue="enquiries" className="w-full">
+          <TabsList className="grid w-full grid-cols-2 bg-gray-900 border border-gray-800">
+            <TabsTrigger value="enquiries" className="text-gray-400 data-[state=active]:text-white data-[state=active]:bg-gray-800">
+              Enquiries ({filteredEnquiries.length})
+            </TabsTrigger>
+            <TabsTrigger value="registered" className="text-gray-400 data-[state=active]:text-white data-[state=active]:bg-gray-800">
+              Registered Users ({registeredUsers.length})
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Enquiries Tab — GET /enquiries/brochure */}
+          <TabsContent value="enquiries" className="space-y-4">
+            {filteredEnquiries.length === 0 ? (
+              <Card className="bg-gray-900 border-gray-800">
+                <CardContent className="py-12 text-center">
+                  <AlertCircle className="w-12 h-12 text-gray-600 mx-auto mb-4" />
+                  <p className="text-gray-400">
+                    {searchQuery ? "No enquiries match your search" : "No brochure enquiries found"}
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                {filteredEnquiries.map((enquiry) => (
+                  <EnquiryCard key={enquiry.enquiryId} enquiry={enquiry} />
+                ))}
               </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2 text-sm text-gray-400">
-                <Mail className="w-4 h-4" />
-                <span className="truncate">{student.email}</span>
+            )}
+          </TabsContent>
+
+          {/* Registered Users Tab */}
+          <TabsContent value="registered" className="space-y-4">
+            {registeredUsers.length === 0 ? (
+              <Card className="bg-gray-900 border-gray-800">
+                <CardContent className="py-12 text-center">
+                  <AlertCircle className="w-12 h-12 text-gray-600 mx-auto mb-4" />
+                  <p className="text-gray-400">No registered users found</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                {registeredUsers.map((student) => (
+                  <StudentCard key={student.userId} student={student} />
+                ))}
               </div>
-              {student.phoneNumber && (
-                <div className="flex items-center gap-2 text-sm text-gray-400">
-                  <Phone className="w-4 h-4" />
-                  <span>{student.phoneNumber}</span>
-                </div>
-              )}
-              <div className="flex items-center gap-2 text-sm text-gray-400">
-                <Calendar className="w-4 h-4" />
-                <span>{new Date(student.createdAt).toLocaleDateString()}</span>
-              </div>
-              {student.course && (
-                <div className="pt-3 border-t border-gray-800">
-                  <p className="text-xs text-gray-500 mb-2">Enrolled Course</p>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant="outline" className="text-xs bg-blue-500/10 text-blue-400 border-blue-500/20">
-                      {student.course}
-                    </Badge>
-                  </div>
-                </div>
-              )}
-              <div className="pt-3 border-t border-gray-800 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500">Status</p>
-                  <p className="text-lg font-semibold text-blue-400">Member</p>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="ghost" disabled className="text-gray-600 cursor-not-allowed">
-                    <Eye className="w-4 h-4" />
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled className="text-gray-600 cursor-not-allowed">
-                    <Edit className="w-4 h-4" />
-                  </Button>
-                  <Button 
-                    size="sm" 
-                    variant="ghost" 
-                    onClick={() => setDeleteConfirm({ open: true, userId: student.userId })}
-                    disabled={deleting}
-                    className="text-gray-400 hover:text-red-400"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+            )}
+          </TabsContent>
+        </Tabs>
       )}
 
       {/* Delete Confirmation Dialog */}

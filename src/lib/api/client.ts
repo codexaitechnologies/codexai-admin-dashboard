@@ -2,7 +2,7 @@
 import { logger } from "../utils/logger";
 import type { AuthError } from "./types";
 
-const API_BASE_URL = "https://jbd1szydoc.execute-api.ap-south-1.amazonaws.com";
+const API_BASE_URL = "https://r5exi0cxad.execute-api.ap-south-1.amazonaws.com";
 
 interface RequestConfig {
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
@@ -60,8 +60,9 @@ class ApiClient {
           `API Error: ${method} ${url} (${response.status}) - ${duration.toFixed(2)}ms`,
           errorData
         );
+        const errBody = errorData as { message?: string; error?: string };
         throw {
-          message: errorData.message || response.statusText,
+          message: errBody.message || errBody.error || response.statusText,
           code: response.status.toString(),
         } as AuthError;
       }
