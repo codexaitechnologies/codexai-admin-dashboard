@@ -14,7 +14,8 @@ import {
   FileText,
   Ticket,
   ScrollText,
-  LifeBuoy
+  LifeBuoy,
+  CalendarClock
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { isAuthenticated, logout, getUserData, isTokenExpired } from "../../lib/api/auth";
@@ -31,6 +32,7 @@ const navItems = [
   { path: "/coupons", label: "Coupons", icon: Ticket },
   { path: "/curriculum", label: "Curriculum", icon: List },
   { path: "/payments", label: "Payments", icon: CreditCard },
+  { path: "/emi", label: "EMI Management", icon: CalendarClock },
   { path: "/revenue", label: "Revenue", icon: TrendingUp },
 ];
 

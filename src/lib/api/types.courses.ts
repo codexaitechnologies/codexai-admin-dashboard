@@ -35,6 +35,7 @@ export interface Course {
   createdAt: string;
   updatedAt: string;
   isFlagship: boolean;
+  emiInstallments?: number;
 }
 
 export interface CoursesResponse {

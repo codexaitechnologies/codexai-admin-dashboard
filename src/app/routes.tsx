@@ -15,6 +15,7 @@ import { Brochures } from "./pages/Brochures";
 import { LegalDocuments } from "./pages/LegalDocuments";
 import { SupportQueries } from "./pages/SupportQueries";
 import { Coupons } from "./pages/Coupons";
+import { EMIManagement } from "./pages/EMIManagement";
 
 export const router = createBrowserRouter([
   {
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
       { path: "coupons", Component: Coupons },
       { path: "curriculum", Component: Curriculum },
       { path: "payments", Component: Payments },
+      { path: "emi", Component: EMIManagement },
       { path: "revenue", Component: Revenue },
     ],
   },

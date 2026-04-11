@@ -25,6 +25,11 @@ export interface Payment {
   userId: string;
   courseId: string;
   amount: number;
+  paidAmount?: number;
+  paidInstallments?: number;
+  totalInstallments?: number;
+  pendingAmount?: number;
+  courseName?: string;
   description: string | null;
   invoiceId: string | null;
 }

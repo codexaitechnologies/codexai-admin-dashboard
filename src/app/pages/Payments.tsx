@@ -13,7 +13,9 @@ import {
   Eye,
   RefreshCw,
   AlertCircle,
-  Loader
+  Loader,
+  CreditCard,
+  Layers
 } from "lucide-react";
 import {
   Select,
@@ -32,6 +34,7 @@ export function Payments() {
   
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [payments, setPayments] = useState<Payment[]>(appPayments || []);
   const [loading, setLoading] = useState(appPayments ? false : true);
   const [error, setError] = useState("");
@@ -96,16 +99,24 @@ export function Payments() {
                          payment.paymentId.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          payment.email.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || payment.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const isEmi = payment.method?.toLowerCase() === "emi" || payment.status?.startsWith("emi_");
+    const matchesType =
+      typeFilter === "all" ||
+      (typeFilter === "emi" ? isEmi : !isEmi);
+    return matchesSearch && matchesStatus && matchesType;
   });
+
+  const isEmiPayment = (p: Payment) =>
+    p.method?.toLowerCase() === "emi" || p.status?.startsWith("emi_");
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "captured":
+      case "completed":
         return (
           <Badge className="bg-green-500/10 text-green-500 border-green-500/20">
             <CheckCircle2 className="w-3 h-3 mr-1" />
-            Captured
+            {status === "completed" ? "Completed" : "Captured"}
           </Badge>
         );
       case "pending":
@@ -113,6 +124,20 @@ export function Payments() {
           <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
             <Clock className="w-3 h-3 mr-1" />
             Pending
+          </Badge>
+        );
+      case "emi_pending":
+        return (
+          <Badge className="bg-orange-500/10 text-orange-400 border-orange-500/20">
+            <Clock className="w-3 h-3 mr-1" />
+            EMI Pending
+          </Badge>
+        );
+      case "emi_partial":
+        return (
+          <Badge className="bg-blue-500/10 text-blue-400 border-blue-500/20">
+            <Layers className="w-3 h-3 mr-1" />
+            Part Paid
           </Badge>
         );
       case "failed":
@@ -123,17 +148,56 @@ export function Payments() {
           </Badge>
         );
       default:
-        return null;
+        return (
+          <Badge className="bg-gray-500/10 text-gray-400 border-gray-500/20">
+            {status}
+          </Badge>
+        );
     }
   };
 
-  const totalAmount = payments
-    .filter(p => p.status === "captured")
-    .reduce((acc, p) => acc + p.amount, 0);
+  const getTypeBadge = (payment: Payment) => {
+    const emi = isEmiPayment(payment);
+    return emi ? (
+      <div>
+        <Badge className="bg-purple-500/10 text-purple-400 border-purple-500/20">
+          <Layers className="w-3 h-3 mr-1" />
+          EMI
+        </Badge>
+        {payment.paidInstallments !== undefined && (
+          <p className="text-xs text-gray-500 mt-0.5">
+            {payment.paidInstallments}/{payment.totalInstallments ?? "?"} paid
+          </p>
+        )}
+      </div>
+    ) : (
+      <div>
+        <Badge className="bg-blue-500/10 text-blue-400 border-blue-500/20">
+          <CreditCard className="w-3 h-3 mr-1" />
+          Direct
+        </Badge>
+        {payment.method && (
+          <p className="text-xs text-gray-500 mt-0.5 capitalize">{payment.method}</p>
+        )}
+      </div>
+    );
+  };
+
+  const totalReceived = payments
+    .filter(p => p.status === "captured" || p.status === "completed" || p.status === "emi_partial")
+    .reduce((acc, p) => {
+      if (isEmiPayment(p)) return acc + (p.paidAmount ?? 0);
+      return acc + p.amount;
+    }, 0);
   
-  const pendingAmount = payments
-    .filter(p => p.status !== "captured")
-    .reduce((acc, p) => acc + p.amount, 0);
+  const totalPending = payments.reduce((acc, p) => {
+    if (isEmiPayment(p)) return acc + (p.pendingAmount ?? 0);
+    if (p.status !== "captured" && p.status !== "completed") return acc + p.amount;
+    return acc;
+  }, 0);
+
+  const emiCount = payments.filter(isEmiPayment).length;
+  const directCount = payments.length - emiCount;
 
   return (
     <div className="space-y-6">
@@ -159,13 +223,13 @@ export function Payments() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <Card className="bg-gray-900 border-gray-800">
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-gray-400 text-sm mb-1">Total Received</p>
-                <p className="text-3xl font-bold text-green-500">₹{totalAmount.toLocaleString()}</p>
+                <p className="text-3xl font-bold text-green-500">₹{totalReceived.toLocaleString()}</p>
               </div>
               <div className="p-3 bg-green-500/10 rounded-lg">
                 <CheckCircle2 className="w-8 h-8 text-green-500" />
@@ -178,8 +242,8 @@ export function Payments() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-gray-400 text-sm mb-1">Pending Payments</p>
-                <p className="text-3xl font-bold text-yellow-500">₹{pendingAmount.toLocaleString()}</p>
+                <p className="text-gray-400 text-sm mb-1">Pending Amount</p>
+                <p className="text-3xl font-bold text-yellow-500">₹{totalPending.toLocaleString()}</p>
               </div>
               <div className="p-3 bg-yellow-500/10 rounded-lg">
                 <Clock className="w-8 h-8 text-yellow-500" />
@@ -192,11 +256,25 @@ export function Payments() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-gray-400 text-sm mb-1">Total Transactions</p>
-                <p className="text-3xl font-bold text-white">{payments.length}</p>
+                <p className="text-gray-400 text-sm mb-1">Direct Payments</p>
+                <p className="text-3xl font-bold text-blue-400">{directCount}</p>
               </div>
               <div className="p-3 bg-blue-500/10 rounded-lg">
-                <Filter className="w-8 h-8 text-blue-500" />
+                <CreditCard className="w-8 h-8 text-blue-400" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gray-900 border-gray-800">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-400 text-sm mb-1">EMI Enrollments</p>
+                <p className="text-3xl font-bold text-purple-400">{emiCount}</p>
+              </div>
+              <div className="p-3 bg-purple-500/10 rounded-lg">
+                <Layers className="w-8 h-8 text-purple-400" />
               </div>
             </div>
           </CardContent>
@@ -223,8 +301,8 @@ export function Payments() {
       {!loading && (
       <Card className="bg-gray-900 border-gray-800">
         <CardContent className="p-6">
-          <div className="flex gap-4">
-            <div className="relative flex-1">
+          <div className="flex gap-4 flex-wrap">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-3 h-4 w-4 text-gray-500" />
               <Input
                 placeholder="Search by student, payment ID, or email..."
@@ -233,13 +311,26 @@ export function Payments() {
                 className="pl-10 bg-gray-800 border-gray-700 text-white"
               />
             </div>
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger className="w-[160px] bg-gray-800 border-gray-700 text-white">
+                <SelectValue placeholder="Payment type" />
+              </SelectTrigger>
+              <SelectContent className="bg-gray-800 border-gray-700">
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="direct">Direct Only</SelectItem>
+                <SelectItem value="emi">EMI Only</SelectItem>
+              </SelectContent>
+            </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[200px] bg-gray-800 border-gray-700 text-white">
+              <SelectTrigger className="w-[180px] bg-gray-800 border-gray-700 text-white">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent className="bg-gray-800 border-gray-700">
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="captured">Captured</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="emi_pending">EMI Pending</SelectItem>
+                <SelectItem value="emi_partial">Part Paid (EMI)</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="failed">Failed</SelectItem>
               </SelectContent>
@@ -264,28 +355,43 @@ export function Payments() {
               <thead>
                 <tr className="border-b border-gray-800">
                   <th className="text-left py-3 px-4 text-gray-400 font-medium">Payment ID</th>
-                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Student Name</th>
-                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Email</th>
-                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Amount</th>
+                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Student</th>
+                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Course</th>
+                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Type</th>
+                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Paid Amt</th>
+                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Pending</th>
                   <th className="text-left py-3 px-4 text-gray-400 font-medium">Date</th>
-                  <th className="text-left py-3 px-4 text-gray-400 font-medium">Method</th>
                   <th className="text-left py-3 px-4 text-gray-400 font-medium">Status</th>
                   <th className="text-left py-3 px-4 text-gray-400 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredPayments.map((payment) => (
+                {filteredPayments.map((payment) => {
+                  const emi = isEmiPayment(payment);
+                  const paidAmt = emi ? (payment.paidAmount ?? 0) : (payment.status === "captured" || payment.status === "completed" ? payment.amount : 0);
+                  const pendingAmt = emi ? (payment.pendingAmount ?? 0) : (payment.status === "captured" || payment.status === "completed" ? 0 : payment.amount);
+                  return (
                   <tr key={payment.paymentId} className="border-b border-gray-800 hover:bg-gray-800/50">
-                    <td className="py-4 px-4 text-white font-mono text-sm">{payment.paymentId}</td>
-                    <td className="py-4 px-4 text-white">{payment.fullName}</td>
-                    <td className="py-4 px-4 text-gray-300 text-sm">{payment.email}</td>
-                    <td className="py-4 px-4 text-white font-semibold">₹{payment.amount.toLocaleString()}</td>
-                    <td className="py-4 px-4 text-gray-400">{new Date(payment.createdAt).toLocaleDateString()}</td>
+                    <td className="py-4 px-4 text-white font-mono text-xs">{payment.paymentId}</td>
                     <td className="py-4 px-4">
-                      <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20">
-                        {payment.method}
-                      </Badge>
+                      <p className="text-white text-sm font-medium">{payment.fullName}</p>
+                      <p className="text-gray-500 text-xs">{payment.email}</p>
                     </td>
+                    <td className="py-4 px-4 text-gray-300 text-sm">
+                      {payment.courseName || payment.courseId || "—"}
+                    </td>
+                    <td className="py-4 px-4">{getTypeBadge(payment)}</td>
+                    <td className="py-4 px-4 text-green-400 font-semibold">
+                      {paidAmt > 0 ? `₹${paidAmt.toLocaleString()}` : <span className="text-gray-600">—</span>}
+                    </td>
+                    <td className="py-4 px-4">
+                      {pendingAmt > 0 ? (
+                        <span className="text-yellow-400 font-semibold">₹{pendingAmt.toLocaleString()}</span>
+                      ) : (
+                        <span className="text-gray-600">—</span>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 text-gray-400 text-sm">{new Date(payment.createdAt).toLocaleDateString()}</td>
                     <td className="py-4 px-4">{getStatusBadge(payment.status)}</td>
                     <td className="py-4 px-4">
                       <Button size="sm" variant="ghost" className="text-gray-400 hover:text-blue-400">
@@ -293,7 +399,8 @@ export function Payments() {
                       </Button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
