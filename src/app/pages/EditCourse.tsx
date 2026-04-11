@@ -18,6 +18,8 @@ import {
   Loader,
   Plus,
   X,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   Tabs,
@@ -25,12 +27,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "../components/ui/tabs";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "../components/ui/accordion";
 import { getCourseById, updateCourse } from "../../lib/api/courses";
 import { logger } from "../../lib/utils/logger";
 import type { Course } from "../../lib/api/types.courses";
@@ -63,6 +59,7 @@ export function EditCourse() {
   const [outcomes, setOutcomes] = useState<string[]>([]);
   const [newOutcome, setNewOutcome] = useState("");
   const [curriculum, setCurriculum] = useState<any[]>([]);
+  const [openModules, setOpenModules] = useState<Set<number>>(new Set([0]));
 
   // Load course details
   useEffect(() => {
@@ -176,6 +173,36 @@ export function EditCourse() {
       (_: string, i: number) => i !== topicIdx
     );
     setCurriculum(newCurriculum);
+  };
+
+  const handleUpdateModuleTitle = (moduleIdx: number, value: string) => {
+    const newCurriculum = [...curriculum];
+    newCurriculum[moduleIdx] = { ...newCurriculum[moduleIdx], title: value };
+    setCurriculum(newCurriculum);
+  };
+
+  const handleUpdateModuleWeek = (moduleIdx: number, value: string) => {
+    const newCurriculum = [...curriculum];
+    newCurriculum[moduleIdx] = { ...newCurriculum[moduleIdx], week: value };
+    setCurriculum(newCurriculum);
+  };
+
+  const handleAddModule = () => {
+    const newIdx = curriculum.length;
+    setCurriculum([...curriculum, { title: "", week: "", topics: [""] }]);
+    setOpenModules(prev => new Set([...prev, newIdx]));
+  };
+
+  const handleRemoveModule = (moduleIdx: number) => {
+    setCurriculum(curriculum.filter((_, i) => i !== moduleIdx));
+    setOpenModules(prev => {
+      const next = new Set<number>();
+      prev.forEach(idx => {
+        if (idx < moduleIdx) next.add(idx);
+        else if (idx > moduleIdx) next.add(idx - 1);
+      });
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -613,26 +640,69 @@ export function EditCourse() {
                       Course Curriculum
                     </CardTitle>
                   </CardHeader>
-                  <CardContent>
-                    <Accordion type="single" collapsible className="space-y-2">
-                      {curriculum.map((module, moduleIdx) => (
-                        <AccordionItem
-                          key={moduleIdx}
-                          value={`module-${moduleIdx}`}
-                          className="border-gray-800 data-[state=open]:bg-gray-800/50 rounded-lg px-4"
-                        >
-                          <AccordionTrigger className="text-white hover:text-blue-400 py-4">
-                            <div className="text-left">
-                              <div className="font-semibold text-white">{module.title}</div>
-                              <div className="text-xs text-gray-400 mt-1">{module.week}</div>
+                  <CardContent className="space-y-3">
+                    {curriculum.map((module, moduleIdx) => (
+                      <div key={moduleIdx} className="border border-gray-700 rounded-lg overflow-hidden">
+                        {/* Module Header */}
+                        <div className="bg-gray-800/60 p-4">
+                          <div className="flex items-start gap-2">
+                            <div className="flex-1 grid grid-cols-2 gap-2">
+                              <div>
+                                <Label className="text-gray-400 text-xs mb-1 block">Module Title</Label>
+                                <Input
+                                  value={module.title ?? ""}
+                                  onChange={(e) => handleUpdateModuleTitle(moduleIdx, e.target.value)}
+                                  placeholder="Module title..."
+                                  className="bg-gray-800 border-gray-700 text-white"
+                                />
+                              </div>
+                              <div>
+                                <Label className="text-gray-400 text-xs mb-1 block">Week / Label</Label>
+                                <Input
+                                  value={module.week ?? ""}
+                                  onChange={(e) => handleUpdateModuleWeek(moduleIdx, e.target.value)}
+                                  placeholder="e.g., Week 1"
+                                  className="bg-gray-800 border-gray-700 text-white"
+                                />
+                              </div>
                             </div>
-                          </AccordionTrigger>
-                          <AccordionContent className="pb-4 space-y-3">
-                            {module.topics.map((topic: string, topicIdx: number) => (
-                              <div
-                                key={topicIdx}
-                                className="flex gap-2 items-start"
+                            <div className="flex items-center gap-1 pt-5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setOpenModules(prev => {
+                                    const next = new Set(prev);
+                                    if (next.has(moduleIdx)) next.delete(moduleIdx);
+                                    else next.add(moduleIdx);
+                                    return next;
+                                  })
+                                }
+                                className="text-gray-400 hover:text-white hover:bg-gray-700"
                               >
+                                {openModules.has(moduleIdx) ? (
+                                  <ChevronUp className="w-4 h-4" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4" />
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRemoveModule(moduleIdx)}
+                                className="text-red-400 hover:text-red-300 hover:bg-red-400/10"
+                              >
+                                <X className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Topics */}
+                        {openModules.has(moduleIdx) && (
+                          <div className="p-4 space-y-3 border-t border-gray-700">
+                            {module.topics.map((topic: string, topicIdx: number) => (
+                              <div key={topicIdx} className="flex gap-2 items-start">
                                 <Input
                                   value={topic}
                                   onChange={(e) =>
@@ -659,10 +729,19 @@ export function EditCourse() {
                               <Plus className="w-4 h-4 mr-1" />
                               Add Topic
                             </Button>
-                          </AccordionContent>
-                        </AccordionItem>
-                      ))}
-                    </Accordion>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+
+                    <Button
+                      variant="outline"
+                      onClick={handleAddModule}
+                      className="w-full border-dashed border-gray-600 text-gray-400 hover:text-white hover:bg-gray-800 hover:border-gray-500"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Module
+                    </Button>
                   </CardContent>
                 </Card>
               </TabsContent>
